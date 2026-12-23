@@ -7,6 +7,16 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.3.2] - 2026-12-23
+
+**Packages are built when you ask for them, for the version you pick.**
+
+### Changed
+- **Pushing a tag no longer starts a package build.** Start one from GitHub: Actions > Packages > Run workflow, then pick the version under "Use workflow from" > Tags. This works for 2.3.2 and later.
+
+### Fixed
+- `build-rpm.sh` always builds in `~/rpmbuild`, where it puts the sources, instead of relying on the distro's default folder.
+
 ## [2.3.1] - 2026-12-23
 
 **The fingerprint image fills in as you enroll, and `.deb` and `.rpm` packages are built automatically.**
