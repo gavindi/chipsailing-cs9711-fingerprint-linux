@@ -597,6 +597,11 @@ shadow_nofp(){{ [ -f "$VENDOR/$1" ] || return 0
 for cf in common-auth common-auth-pc; do
   [ -f "$ETC/$cf" ] && grep -q "pam_fprintd" "$ETC/$cf" && sed -i '/pam_fprintd/d' "$ETC/$cf"
 done
+# Older versions wrote our line into gdm-password, which blocks typed passwords
+# until the fingerprint timeout. GDM runs gdm-fingerprint in parallel instead.
+if [ -f "$ETC/gdm-password" ] && {{ [ -f "$ETC/gdm-fingerprint" ] || [ -f "$VENDOR/gdm-fingerprint" ]; }}; then
+  sed -i "/$MARK/d" "$ETC/gdm-password"
+fi
 # Prefer a "native" fingerprint service (vendor file already ships fprintd, e.g.
 # kde-fingerprint / gdm-fingerprint). If one exists, that alone controls this
 # location; otherwise we manage every existing generic service file.

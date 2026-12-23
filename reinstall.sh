@@ -123,6 +123,12 @@ if [ -e "$INSTALLED_DIR/libfprint-2.so.2" ]; then
 fi
 echo ""
 
+# Older versions wrote our line into gdm-password, which blocks typed passwords
+# until the fingerprint timeout. GDM runs gdm-fingerprint in parallel instead.
+if [ -f "/etc/pam.d/gdm-password" ] && { [ -f "/etc/pam.d/gdm-fingerprint" ] || [ -f "/usr/lib/pam.d/gdm-fingerprint" ]; }; then
+  sudo sed -i '/# cs9711-managed/d' /etc/pam.d/gdm-password
+fi
+
 # Restart and verify
 echo "[4/4] Restarting fprintd..."
 sudo systemctl restart fprintd

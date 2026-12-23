@@ -1,5 +1,5 @@
 Name:           cs9711-fingerprint
-Version:        2.2.5
+Version:        2.2.7
 Release:        1%{?dist}
 Summary:        Chipsailing CS9711 USB fingerprint scanner driver for Linux
 License:        LGPL-2.1-or-later AND MIT
@@ -135,6 +135,12 @@ systemctl restart fprintd 2>/dev/null || true
 /usr/local/lib*/libfprint-2.so*
 
 %changelog
+* Wed Dec 23 2026 Gavin Graham <gavindi@gmail.com> - 2.2.7-1
+- Version sync with the project release. The 2.2.7 fix (removing a stale
+  fingerprint line from gdm-password) is in the installer, GUI and .deb; this
+  package does not configure PAM
+- Includes the scan-cancel cleanup driver patch added in 2.2.6
+
 * Fri Aug 08 2026 Mahmud Farooque <farooque7@gmail.com> - 2.2.5-1
 - The post scriptlet now verifies the linker actually resolves the packaged
   driver and extends the path via /etc/ld.so.conf.d if not, matching the .deb

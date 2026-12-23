@@ -195,6 +195,11 @@ enable_loc sddm gdm-fingerprint lightdm lxdm
 enable_loc kde-fingerprint kscreenlocker kscreenlocker_greet kde gdm-fingerprint cinnamon-screensaver mate-screensaver xfce4-screensaver light-locker
 enable_loc sudo sudo-i
 enable_loc polkit-1 polkit-1-kde-1
+# Older versions wrote our line into gdm-password, which blocks typed passwords
+# until the fingerprint timeout. GDM runs gdm-fingerprint in parallel instead.
+if [ -f "$ETC/gdm-password" ] && { [ -f "$ETC/gdm-fingerprint" ] || [ -f "$VENDOR/gdm-fingerprint" ]; }; then
+  sed -i "/$MARK/d" "$ETC/gdm-password"
+fi
 for cf in common-auth common-auth-pc; do
   [ -f "$ETC/$cf" ] && grep -q pam_fprintd "$ETC/$cf" && sed -i '/pam_fprintd/d' "$ETC/$cf"
 done

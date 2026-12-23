@@ -7,6 +7,13 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.2.7] - 2026-12-23
+
+**Typed passwords log in immediately again on GNOME machines upgraded from older versions.**
+
+### Fixed
+- **Password login on GNOME no longer waits for the fingerprint timeout on upgraded installs.** 2.2.6 stopped writing a `pam_fprintd` line to `/etc/pam.d/gdm-password` but left an existing one in place, so a typed password was still held for up to 30 seconds. `install.sh`, `reinstall.sh` (and so the GUI's Rebuild), the .deb postinst and the GUI's fingerprint switches now remove it. Only the line tagged `# cs9711-managed` is deleted, and only when `gdm-fingerprint` exists; fingerprint login continues through that service.
+
 ## [2.2.6] - 2026-11-02
 
 **Community PRs against the abandoned upstream — Omarchy Shell lock-screen support, a package that actually replaces libfprint on Arch, and the silent abort that could skip the update guard — plus GNOME lock-screen and window-sizing fixes.**

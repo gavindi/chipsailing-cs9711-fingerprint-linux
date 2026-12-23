@@ -312,6 +312,11 @@ else
 fi
 enable_loc sudo sudo-i
 enable_loc polkit-1 polkit-1-kde-1
+# Older versions wrote our line into gdm-password, which blocks typed passwords
+# until the fingerprint timeout. GDM runs gdm-fingerprint in parallel instead.
+if [ -f "$ETC/gdm-password" ] && { [ -f "$ETC/gdm-fingerprint" ] || [ -f "$VENDOR/gdm-fingerprint" ]; }; then
+  sed -i "/$MARK/d" "$ETC/gdm-password"
+fi
 # Per-service files are authoritative: drop any global fprintd from the common stack.
 for cf in common-auth common-auth-pc; do
   [ -f "$ETC/$cf" ] && grep -q pam_fprintd "$ETC/$cf" && sed -i '/pam_fprintd/d' "$ETC/$cf"
