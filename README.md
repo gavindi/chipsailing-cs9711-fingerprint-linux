@@ -121,7 +121,7 @@ After setup, you can manage everything from the GUI — enrollment, retry delay,
 
 ## Install via .deb Package (Ubuntu / Debian / Mint / Pop!_OS)
 
-Pre-built `.deb` packages are available in [Releases](https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux/releases). Pick the one for your release: each is built against that release's OpenCV and will not install on another. Linux Mint 22 uses the Ubuntu 24.04 package.
+Pre-built `.deb` packages are available in [Releases](https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux/releases). They are built for Ubuntu 24.04, 26.04 and 26.10, and Debian 13. Pick the one for your release: each is built against that release's OpenCV and will not install on another. Linux Mint 22 uses the Ubuntu 24.04 package.
 
 Or build your own:
 
@@ -143,7 +143,7 @@ Remove: `sudo apt remove cs9711-fingerprint`
 
 ## Install via RPM (Fedora / RHEL / openSUSE)
 
-Pre-built `.rpm` packages for Fedora and openSUSE Tumbleweed are in [Releases](https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux/releases) too. To build your own:
+Pre-built `.rpm` packages for Fedora 44 and 45 and openSUSE Tumbleweed are in [Releases](https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux/releases) too. To build your own:
 
 ```bash
 # Build the RPM
@@ -250,6 +250,8 @@ Defaults:
 
 A GTK4 graphical manager is included for easy configuration:
 
+![CS9711 Fingerprint Manager in dark mode, showing the scanner status, finger grid, authentication switches and maintenance options](screenshot.png)
+
 ```bash
 ./setup-gui.sh       # Install GUI dependencies + desktop shortcut
 python3 cs9711-manager.py   # Launch
@@ -259,19 +261,20 @@ Or search **"CS9711"** or **"Fingerprint Manager"** in your app launcher after s
 
 The GUI lets you:
 - See at a glance whether fingerprint is working — scanner, driver and enrolled fingers in one status card
-- See all ten fingers at once, with enrolled ones highlighted, and click one to add or delete it
-- Test your fingerprints, with visual progress
+- See all ten fingers at once, with enrolled ones highlighted in green
+- Click a finger to add it, or to delete just that one and keep the others
+- Watch the fingerprint image fill in from grey to green as you enroll, one step per accepted touch
+- Test your fingerprints against every enrolled finger
 - Adjust retry delay (250ms–3000ms slider)
 - Set PAM max attempts and timeout
 - Turn fingerprint on or off independently for login, lock screen, `sudo` and polkit
-- Rebuild/install/uninstall the driver
+- Check for updates, and rebuild or uninstall the driver
 - Configure GNOME Keyring auto-unlock
+- View, copy or clear the activity log for troubleshooting
 
 **Adaptive layout (since v2.2.0).** The window lays out as two columns when there is room — workflow on the left, configuration and upkeep on the right — and collapses to a single vertical column below 880sp. That means it fits a wide desktop window on KDE Plasma, GNOME or Cinnamon, and equally a half-tiled or narrow/mobile-style window, without the endless scrolling of earlier versions. Styling uses no hardcoded colours, so it follows your theme in both light and dark.
 
 If a system update strands the driver, the GUI says so directly — a banner across the top names the missing libraries and offers the rebuild, rather than leaving you to guess at a USB fault.
-
-![CS9711 Fingerprint Manager](screenshot.png)
 
 ## Optional: Auto-Unlock GNOME Keyring
 
@@ -301,10 +304,17 @@ KWallet has the same problem in reverse: it is opened by a PAM module that captu
 ├── cs9711-manager.py            # GTK4 GUI manager
 ├── setup-gui.sh                 # GUI dependency installer + desktop shortcut
 ├── cs9711-manager.desktop       # Desktop entry template
+├── screenshot.png               # GUI screenshot used in this README
+├── assets/
+│   └── cs9711-manager.svg       # App icon
 ├── patches/
 │   ├── cs9711-retry-delay-1500ms.patch
 │   └── cs9711-scan-cancel-cleanup.patch   # upstream 256ad3d (testing branch)
 ├── helpers/
+│   ├── cs9711-update-guard      # Restores the driver after system updates
+│   ├── install-guard.sh         # Installs the update guard and package-manager hooks
+│   ├── link-path.sh             # Library path setup shared by the install scripts
+│   ├── opencv-flex.sh           # Lets the build use whichever OpenCV the distro ships
 │   ├── scan-cancel-patch.sh     # Applies the scan-cancellation patch (all build paths)
 │   └── set-empty-keyring-password.py
 ├── packaging/
@@ -316,6 +326,12 @@ KWallet has the same problem in reverse: it is opened by a PAM module that captu
 │   └── arch/
 │       ├── build-arch.sh       # Build Arch package
 │       └── PKGBUILD
+├── scripts/
+│   ├── build-in-container.sh    # Build the driver inside one distro container
+│   └── distro-build-matrix.sh   # Run that build across the supported distros
+├── .github/workflows/
+│   └── packages.yml             # Builds the release packages (started by hand)
+├── COMPAT-CHECKLIST.md          # Distro compatibility notes
 ├── VERSION                      # Current version number
 ├── CHANGELOG.md                 # Version history and release notes
 ├── LICENSE
@@ -350,9 +366,11 @@ Without `-f any`, `fprintd-verify` checks only the first finger it lists. Login 
 ## Credits
 
 - **Community driver:** [archeYR/libfprint-CS9711](https://github.com/archeYR/libfprint-CS9711) (maintained fork, originally by [ddlsmurf](https://github.com/ddlsmurf))
+- **Original installer and GUI, retry delay patch & Linux integration:** Mahmud Farooque ([mmhfarooque](https://github.com/mmhfarooque))
+- **This version:** Gavin Graham ([gavindi](https://github.com/gavindi))
+- **Finger grid design:** based on [fingwit](https://github.com/xapp-project/fingwit)
 
 > **Installer vs driver:** this repo is the *installer / setup* layer. The driver and its fingerprint **matching** (e.g. `verify-no-match`) live upstream in [archeYR/libfprint-CS9711](https://github.com/archeYR/libfprint-CS9711) — report matching/driver issues there. After installing, **re-enroll** for a clean template: `fprintd-delete $(whoami) && fprintd-enroll`.
-- **Retry delay patch & Linux integration:** [mmhfarooque](https://github.com/mmhfarooque)
 
 ## Changelog
 
