@@ -121,11 +121,13 @@ After setup, you can manage everything from the GUI — enrollment, retry delay,
 
 ## Install via .deb Package (Ubuntu / Debian / Mint / Pop!_OS)
 
-Pre-built `.deb` packages are available in [Releases](https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux/releases), or build your own:
+Pre-built `.deb` packages are available in [Releases](https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux/releases). Pick the one for your release: each is built against that release's OpenCV and will not install on another. Linux Mint 22 uses the Ubuntu 24.04 package.
+
+Or build your own:
 
 ```bash
 # Install build dependencies first
-sudo apt install -y git meson ninja-build libfprint-2-dev libglib2.0-dev \
+sudo apt install -y git dpkg-dev meson ninja-build libfprint-2-dev libglib2.0-dev \
   libgusb-dev libpixman-1-dev libcairo2-dev libssl-dev libopencv-dev \
   doctest-dev gobject-introspection libgirepository1.0-dev fprintd libpam-fprintd
 
@@ -134,12 +136,14 @@ chmod +x packaging/deb/build-deb.sh
 ./packaging/deb/build-deb.sh
 
 # Install it
-sudo apt install ./cs9711-fingerprint_1.0.0_amd64.deb
+sudo apt install ./cs9711-fingerprint_*_amd64.deb
 ```
 
 Remove: `sudo apt remove cs9711-fingerprint`
 
 ## Install via RPM (Fedora / RHEL / openSUSE)
+
+Pre-built `.rpm` packages for Fedora and openSUSE Tumbleweed are in [Releases](https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux/releases) too. To build your own:
 
 ```bash
 # Build the RPM
@@ -147,10 +151,10 @@ chmod +x packaging/rpm/build-rpm.sh
 ./packaging/rpm/build-rpm.sh
 
 # Install (Fedora/RHEL)
-sudo dnf install ~/rpmbuild/RPMS/x86_64/cs9711-fingerprint-1.0.0-1.*.rpm
+sudo dnf install ~/rpmbuild/RPMS/x86_64/cs9711-fingerprint-*.rpm
 
 # Install (openSUSE)
-sudo zypper install ~/rpmbuild/RPMS/x86_64/cs9711-fingerprint-1.0.0-1.*.rpm
+sudo zypper install ~/rpmbuild/RPMS/x86_64/cs9711-fingerprint-*.rpm
 ```
 
 ## Install via PKGBUILD (Arch / Manjaro / EndeavourOS)

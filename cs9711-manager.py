@@ -22,7 +22,7 @@ import time
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gsk, Gtk
 
 APP_ID = "com.github.mmhfarooque.cs9711-manager"
 APP_AUTHOR = "Gavin Graham"
@@ -258,6 +258,99 @@ def icon_fingerprint():
 
 def icon_warning():
     return pick_icon("dialog-warning-symbolic", "dialog-warning")
+
+
+# The ridges of assets/cs9711-manager.svg, centre outward: the order in which
+# they turn green while enrolling.
+RIDGES = [
+    Gsk.Path.parse(d) for d in (
+        "M 32 52 v -18",
+        "M 24 48 c 0 3 1 5 2 8",
+        "M 24 34 a 8 8 0 0 1 16 0 v 16",
+        "M 16 46 c 0 5 2 9 4 13",
+        "M 16 34 a 16 16 0 0 1 32 0 v 8",
+        "M 8 42 c 0 6 1 12 4 18",
+        "M 8 34 a 24 24 0 0 1 48 0 v 6 a 4 4 0 0 1 -2 3.5",
+    )
+]
+RIDGE_WIDTH = 3
+# Centre and height of the drawing in the SVG's coordinates, strokes included.
+RIDGES_CENTRE = (32, 35)
+RIDGES_SIZE = 53
+
+
+class FingerprintLines(Gtk.Widget):
+    """A fingerprint drawn in the widget's text colour, up to `fraction`.
+
+    Theme icons are one filled shape, so they cannot be coloured line by line.
+    """
+
+    def __init__(self, size, fraction=1.0, **kwargs):
+        super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION, **kwargs)
+        self._size = size
+        self._fraction = fraction
+        self._lengths = [Gsk.PathMeasure.new(path).get_length() for path in RIDGES]
+
+    def set_fraction(self, fraction):
+        self._fraction = fraction
+        self.queue_draw()
+
+    def do_measure(self, orientation, for_size):
+        return self._size, self._size, -1, -1
+
+    def do_snapshot(self, snapshot):
+        width, height = self.get_width(), self.get_height()
+        scale = min(width, height) / RIDGES_SIZE
+        snapshot.save()
+        snapshot.translate(Graphene.Point().init(width / 2, height / 2))
+        snapshot.scale(scale, scale)
+        snapshot.translate(Graphene.Point().init(-RIDGES_CENTRE[0], -RIDGES_CENTRE[1]))
+
+        stroke = Gsk.Stroke.new(RIDGE_WIDTH)
+        stroke.set_line_cap(Gsk.LineCap.ROUND)
+        stroke.set_line_join(Gsk.LineJoin.ROUND)
+        colour = self.get_color()
+        left = sum(self._lengths) * self._fraction
+        for path, length in zip(RIDGES, self._lengths):
+            if left <= 0:
+                break
+            if left < length:
+                # One dash, then a gap longer than the rest of the line. (Cutting
+                # the path needs Gsk.PathPoint, which PyGObject cannot create.)
+                stroke.set_dash([left, 2 * length])
+            snapshot.append_stroke(path, stroke, colour)
+            left -= length
+        snapshot.restore()
+
+
+class FingerprintProgress(Gtk.Overlay):
+    """A grey fingerprint whose lines turn green as `fraction` goes to 1."""
+
+    DURATION_MS = 400
+
+    def __init__(self, size, **kwargs):
+        super().__init__(**kwargs)
+        self.set_child(FingerprintLines(size, css_classes=["dim-label"]))
+        self._green = FingerprintLines(size, fraction=0.0, css_classes=["success"])
+        self.add_overlay(self._green)
+        self._target = 0.0
+        # Adw animations jump to the end when the system disables animations.
+        self._animation = Adw.TimedAnimation.new(
+            self, 0.0, 0.0, self.DURATION_MS,
+            Adw.CallbackAnimationTarget.new(self._green.set_fraction),
+        )
+
+    def set_fraction(self, fraction, animate=True):
+        if fraction == self._target and animate:
+            return
+        self._target = fraction
+        # From wherever the green is now, also in the middle of an animation.
+        self._animation.set_value_from(self._animation.get_value())
+        self._animation.set_value_to(fraction)
+        self._animation.reset()
+        self._animation.play()
+        if not animate:
+            self._animation.skip()
 
 
 def status_pill(label):
@@ -1189,8 +1282,8 @@ class CS9711Window(Adw.ApplicationWindow):
                 row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2,
                               homogeneous=True)
                 self.finger_grid.append(row)
-            icon = Gtk.Image(icon_name=icon_fingerprint(), pixel_size=32,
-                             halign=Gtk.Align.CENTER, css_classes=["cs-finger-icon"])
+            icon = FingerprintLines(32, halign=Gtk.Align.CENTER,
+                                    css_classes=["cs-finger-icon"])
             # Wrapping lets five tiles fit the narrowest window.
             label = Gtk.Label(label=name, wrap=True, max_width_chars=8,
                               justify=Gtk.Justification.CENTER)
@@ -1220,8 +1313,8 @@ class CS9711Window(Adw.ApplicationWindow):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
                        valign=Gtk.Align.CENTER)
 
-        self.finger_icon = Gtk.Image(icon_name=icon_fingerprint(), pixel_size=64,
-                                     halign=Gtk.Align.CENTER, css_classes=["cs-finger-icon"])
+        self.finger_icon = FingerprintProgress(64, halign=Gtk.Align.CENTER,
+                                               css_classes=["cs-finger-icon"])
         page.append(self.finger_icon)
         self.finger_title = Gtk.Label(css_classes=["title-3"], wrap=True)
         page.append(self.finger_title)
@@ -1281,8 +1374,10 @@ class CS9711Window(Adw.ApplicationWindow):
             "Enrolled" if enrolled else "Not enrolled. Adding it takes 15 touches."
         )
         self.finger_icon.set_css_classes(
-            ["cs-finger-icon", "cs-enrolled" if enrolled else "dim-label"]
+            ["cs-finger-icon", "cs-enrolled"] if enrolled else ["cs-finger-icon"]
         )
+        if not self._enrolling:  # otherwise it shows the touches so far
+            self.finger_icon.set_fraction(1.0 if enrolled else 0.0)
         self.finger_back_btn.set_visible(not self._enrolling)
         self.cancel_enroll_btn.set_visible(self._enrolling)
         self.finger_add_btn.set_visible(not enrolled and not self._enrolling)
@@ -1292,6 +1387,9 @@ class CS9711Window(Adw.ApplicationWindow):
 
     def _select_finger(self, finger_id):
         self._selected_finger = finger_id
+        self.finger_icon.set_fraction(
+            1.0 if finger_id in self._enrolled_fingers else 0.0, animate=False
+        )
         self.enroll_progress.set_visible(False)
         self._sync_enroll_ui()
         self.enroll_stack.set_visible_child_name("finger")
@@ -1314,6 +1412,7 @@ class CS9711Window(Adw.ApplicationWindow):
         self._enroll_cancel = False
         self._last_enrolled_finger = finger_id
         self._enrolling = True
+        self.cancel_enroll_btn.set_sensitive(True)
         self._sync_enroll_ui()
 
         def do_enroll():
@@ -1402,38 +1501,48 @@ class CS9711Window(Adw.ApplicationWindow):
     def _enroll_update(self, fraction, text):
         self.enroll_progress.set_fraction(fraction)
         self.enroll_progress.set_text(text)
+        self.finger_icon.set_fraction(fraction)
         return False
 
     def _enroll_done(self, message, success):
         log.info(f"Enrollment finished: success={success} message={message!r}")
-        self.enroll_progress.set_fraction(1.0 if success else 0)
         self._enroll_process = None
-        self._enrolling = False
         if success:
-            # Shown right away; the refresh below confirms it with fprintd.
-            self._enrolled_fingers.add(self._last_enrolled_finger)
-        self._sync_enroll_ui()
-        if success:
-            self._show_finger_grid()
-            self.enroll_progress.set_visible(True)
+            self.enroll_progress.set_fraction(1.0)
             self.enroll_progress.set_text("All 15 touches done! Enrollment saved.")
-            self.refresh_all()
-            # Ask user if they want to verify
-            finger = FINGER_NAMES[self._last_enrolled_finger].lower()
-            dialog = Adw.AlertDialog(
-                heading="Enrollment complete!",
-                body="All 15 touches recorded successfully.\n\n"
-                     "Would you like to do a quick verification touch to confirm "
-                     f"your {finger} is working?",
-            )
-            dialog.add_response("skip", "Skip")
-            dialog.add_response("verify", "Verify Now")
-            dialog.set_response_appearance("verify", Adw.ResponseAppearance.SUGGESTED)
-            dialog.connect("response", self._on_post_enroll_verify_response)
-            dialog.present(self)
+            self.cancel_enroll_btn.set_sensitive(False)
+            # Let the last lines turn green before leaving the page.
+            self.finger_icon.set_fraction(1.0)
+            GLib.timeout_add(FingerprintProgress.DURATION_MS + 250, self._enroll_saved)
         else:
+            self._enrolling = False
+            self._sync_enroll_ui()  # turns the lines back to grey
+            self.enroll_progress.set_fraction(0)
             self.enroll_progress.set_text(message)
             self.show_toast(message)
+        return False
+
+    def _enroll_saved(self):
+        self._enrolling = False
+        # Shown right away; the refresh below confirms it with fprintd.
+        self._enrolled_fingers.add(self._last_enrolled_finger)
+        self._sync_enroll_ui()
+        self._show_finger_grid()
+        self.enroll_progress.set_visible(True)
+        self.refresh_all()
+        # Ask user if they want to verify
+        finger = FINGER_NAMES[self._last_enrolled_finger].lower()
+        dialog = Adw.AlertDialog(
+            heading="Enrollment complete!",
+            body="All 15 touches recorded successfully.\n\n"
+                 "Would you like to do a quick verification touch to confirm "
+                 f"your {finger} is working?",
+        )
+        dialog.add_response("skip", "Skip")
+        dialog.add_response("verify", "Verify Now")
+        dialog.set_response_appearance("verify", Adw.ResponseAppearance.SUGGESTED)
+        dialog.connect("response", self._on_post_enroll_verify_response)
+        dialog.present(self)
         return False
 
     def _on_post_enroll_verify_response(self, dialog, response):

@@ -107,13 +107,33 @@ echo "[3/4] Creating package metadata..."
 # Installed size in KB
 INSTALLED_SIZE=$(du -sk "$PKG_DIR" 2>/dev/null | awk '{print $1}')
 
+# The driver links against this distro release's OpenCV, whose package names
+# change between releases. Have dpkg work the names out: without them the package
+# installs where the driver cannot load, and fingerprint stops working.
+LIB_DEPENDS=""
+if command -v dpkg-shlibdeps >/dev/null 2>&1; then
+    SHLIB_DIR=$(mktemp -d)
+    mkdir "$SHLIB_DIR/debian"
+    printf 'Source: %s\n\nPackage: %s\nArchitecture: any\n' "$PKG_NAME" "$PKG_NAME" \
+        > "$SHLIB_DIR/debian/control"
+    LIB_FILE=$(readlink -f "$PKG_DIR/usr/local/lib/$LIB_ARCH/libfprint-2.so.2")
+    LIB_DEPENDS=$(cd "$SHLIB_DIR" && dpkg-shlibdeps -O "$LIB_FILE" | sed -n 's/^shlibs:Depends=//p')
+    rm -rf "$SHLIB_DIR"
+fi
+if [ -z "$LIB_DEPENDS" ]; then
+    echo "  WARNING: could not work out the library dependencies (needs dpkg-dev on"
+    echo "           Debian/Ubuntu). The package will not declare OpenCV: only install"
+    echo "           it where the matching OpenCV version is already present."
+    LIB_DEPENDS="libglib2.0-0 (>= 2.50), libgusb2 (>= 0.3.0)"
+fi
+
 cat > "$PKG_DIR/DEBIAN/control" << EOF
 Package: $PKG_NAME
 Version: $VERSION
 Section: libs
 Priority: optional
 Architecture: $ARCH
-Depends: fprintd, libpam-fprintd, libglib2.0-0 (>= 2.50), libgusb2 (>= 0.3.0)
+Depends: fprintd, libpam-fprintd, $LIB_DEPENDS
 Installed-Size: $INSTALLED_SIZE
 Maintainer: Mahmud Farooque <farooque7@gmail.com>
 Homepage: https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux
@@ -308,5 +328,5 @@ echo "  Install:    sudo dpkg -i $DEB_OUTPUT"
 echo "  Or:         sudo apt install ./$DEB_OUTPUT"
 echo "  Remove:     sudo apt remove $PKG_NAME"
 echo ""
-echo "  Share this .deb — works on Ubuntu, Debian, Mint, Pop!_OS, etc."
+echo "  Only for this distro release: it needs the same OpenCV version."
 echo ""

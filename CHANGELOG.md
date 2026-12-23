@@ -7,6 +7,20 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.3.1] - 2026-12-23
+
+**The fingerprint image fills in as you enroll, and `.deb` and `.rpm` packages are built automatically.**
+
+### Added
+- **GitHub builds the packages for each version tag**: `.deb` for Ubuntu 24.04, 26.04 and 26.10 and Debian 13, `.rpm` for Fedora 44 and 45 and openSUSE Tumbleweed. Each one is test-installed, then attached to a draft release. A tag that does not match `VERSION`, the RPM spec and the PKGBUILD is refused.
+
+### Changed
+- **The fingerprint image shows enrollment progress.** Its lines turn from grey to green with each accepted touch, and go back to grey if enrollment is cancelled or fails. An enrolled finger opens fully green.
+- The finger tiles use the same drawing, based on the app icon, instead of the desktop theme's fingerprint icon.
+
+### Fixed
+- **The `.deb` declares the libraries the driver needs, including OpenCV.** Before, it could be installed on a system without the right OpenCV version, where the driver does not load.
+
 ## [2.3.0] - 2026-12-23
 
 **Choose fingers from a grid that shows which ones are enrolled, and delete them one at a time.**
