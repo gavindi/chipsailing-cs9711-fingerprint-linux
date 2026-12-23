@@ -207,6 +207,11 @@ Since v2.0.2, fingerprint is wired **per service**, not globally: each auth loca
 
 For shared password/fingerprint services, the line is only ever added as `sufficient`, with the full vendor stack preserved — **password authentication can never be locked out**, and every change is reversible (toggling off removes only the managed line/override).
 
+**GNOME on Ubuntu/Debian:** the login and lock screens share one PAM service, so
+the GUI switches them through GNOME's own fingerprint setting instead. **Login
+screen** applies to all users, from the next time the login screen starts;
+**Lock screen** applies to the current user only.
+
 **Omarchy Shell:** the installer and GUI's **Lock screen** switch configure
 `/etc/pam.d/omarchy-lock-fingerprint` when Omarchy Shell is installed or its
 password PAM service exists. This dedicated service uses `required pam_fprintd.so`

@@ -81,6 +81,14 @@ VENDOR_PAM_DIR = "/usr/lib/pam.d"
 PAM_MARK = "# cs9711-managed"
 
 
+# Debian/Ubuntu GDM: greeter-wide settings, compiled into the login screen's
+# dconf database by GENERATE. See /usr/share/doc/gdm3/README.Debian.
+GDM_GREETER_DEFAULTS = "/etc/gdm3/greeter.dconf-defaults"
+GDM_GENERATE_CONFIG = "/usr/share/gdm/generate-config"
+GNOME_LOGIN_SCHEMA = "org.gnome.login-screen"
+GNOME_FP_KEY = "enable-fingerprint-authentication"
+
+
 def _pam_path(name):
     """Resolve a PAM service name to its active file: /etc/pam.d wins, else vendor."""
     if name.startswith("/"):
@@ -459,6 +467,12 @@ def get_pam_auth_locations():
         if name == "Lock screen" and _is_omarchy_lock():
             locations[name] = _has_fprintd_in_stack("omarchy-lock-fingerprint")
             continue
+        if name == "Login screen" and _is_debian_gdm():
+            locations[name] = _gdm_fp_active(_greeter_fp_setting())
+            continue
+        if name == "Lock screen" and _is_debian_gnome_lock():
+            locations[name] = _gdm_fp_active(_user_fp_setting())
+            continue
         enabled = False
         any_file_present = False
         for f in files:
@@ -478,6 +492,99 @@ def get_pam_auth_locations():
 def run_as_root(cmd_str):
     """Run a shell command as root via pkexec."""
     return run_cmd(["pkexec", "bash", "-c", cmd_str], timeout=60)
+
+
+# --- GNOME on Debian/Ubuntu -------------------------------------------------
+# The login screen and the lock screen share one PAM service, gdm-fingerprint,
+# so editing it can never switch them independently (and it has no pristine
+# vendor copy to restore from). GNOME Shell only starts that service when its
+# own enable-fingerprint-authentication setting is true, and the two screens
+# read that setting from different places: the greeter from GDM's defaults, the
+# lock screen from the logged-in user's settings. So use the setting.
+
+def _is_debian_gdm():
+    """GDM with Debian's greeter-defaults mechanism is the display manager."""
+    if not (os.path.exists(GDM_GREETER_DEFAULTS)
+            and os.path.exists(GDM_GENERATE_CONFIG)
+            and os.path.exists(os.path.join(PAM_DIR, "gdm-fingerprint"))):
+        return False
+    try:
+        with open("/etc/X11/default-display-manager") as f:
+            return os.path.basename(f.read().strip()) in ("gdm3", "gdm")
+    except OSError:
+        return True
+
+
+def _is_debian_gnome_lock():
+    desktops = os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":")
+    return "GNOME" in desktops and _is_debian_gdm()
+
+
+def _greeter_fp_setting():
+    """Fingerprint setting in GDM's greeter defaults (GNOME's default is on)."""
+    value, section = True, ""
+    try:
+        with open(GDM_GREETER_DEFAULTS) as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("["):
+                    section = line
+                elif section == "[org/gnome/login-screen]":
+                    key, sep, val = line.partition("=")
+                    if sep and key.strip() == GNOME_FP_KEY:
+                        value = val.strip() != "false"
+    except (OSError, UnicodeDecodeError):
+        pass
+    return value
+
+
+def _user_fp_setting():
+    rc, out, _ = run_cmd(["gsettings", "get", GNOME_LOGIN_SCHEMA, GNOME_FP_KEY])
+    return rc != 0 or out != "false"
+
+
+def _gdm_fp_active(setting):
+    # A leftover line in the password stack works whatever the setting says.
+    return ((setting and _has_fprintd_in_stack("gdm-fingerprint"))
+            or _has_fprintd_in_stack("gdm-password"))
+
+
+def _greeter_fp_cmd(enable):
+    """Root script: set the greeter's fingerprint setting and recompile it."""
+    return r'''
+F=@FILE@; T=$(mktemp) && B=$(mktemp) && cp "$F" "$B" || exit 1
+awk -v on=@ON@ -v m="@MARK@" -v key=@KEY@ '
+  function put() { if (!on && !done) { print m; print key "=false" } done=1 }
+  $0==m { next }
+  /^[[:space:]]*\[/ { sec=$0; gsub(/[[:space:]]/, "", sec); print
+                      if (sec=="[org/gnome/login-screen]") put(); next }
+  sec=="[org/gnome/login-screen]" && $0 ~ ("^[[:space:]]*" key "[[:space:]]*=") { next }
+  { print }
+  END { if (!on && !done) { print "[org/gnome/login-screen]"; put() } }' "$B" > "$T" \
+  && cat "$T" > "$F" && @GENERATE@
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  cat "$B" > "$F"; echo "Could not update the GDM login screen settings" >&2
+fi
+rm -f "$T" "$B"
+[ "$rc" -eq 0 ] || exit "$rc"
+'''.replace("@FILE@", GDM_GREETER_DEFAULTS).replace("@ON@", str(int(bool(enable)))) \
+    .replace("@MARK@", PAM_MARK).replace("@KEY@", GNOME_FP_KEY) \
+    .replace("@GENERATE@", GDM_GENERATE_CONFIG)
+
+
+def apply_auth_toggle(location, enable, max_tries=7, timeout=30):
+    """Switch one location on or off. Returns (rc, stdout, stderr)."""
+    cmd = pam_toggle_cmd(location, enable, max_tries, timeout)
+    if location == "Lock screen" and _is_debian_gnome_lock():
+        # Per-user setting, so no root — unless an old line has to go first.
+        if _has_fprintd_in_stack("gdm-password"):
+            result = run_as_root(cmd)
+            if result[0] != 0:
+                return result
+        return run_cmd(["gsettings", "set", GNOME_LOGIN_SCHEMA, GNOME_FP_KEY,
+                        "true" if enable else "false"])
+    return run_as_root(cmd)
 
 
 def _is_omarchy_lock():
@@ -533,7 +640,9 @@ def pam_toggle_cmd(location, enable, max_tries=7, timeout=30):
       * Services whose file already lives in /etc (Debian/Ubuntu) are edited in
         place; on disable our marked line is stripped (file kept).
       * Services whose vendor file already carries fprintd (KDE's kde-fingerprint)
-        are toggled by removing the line via a shadow override instead of adding.
+        are toggled by disabling the line via a shadow override instead of adding.
+      * GNOME on Debian/Ubuntu is switched through GNOME's own setting instead;
+        see _is_debian_gdm() and apply_auth_toggle().
     The full vendor stack (incl. the password path) is always preserved, and the
     fprintd line is only ever 'sufficient', so password auth never breaks.
     """
@@ -544,6 +653,8 @@ def pam_toggle_cmd(location, enable, max_tries=7, timeout=30):
     fp_opts = f"max-tries={int(max_tries)} timeout={int(timeout)}"
     en = "1" if enable else "0"
     # INS keeps literal \t; awk -v converts them to tabs when writing the line.
+    greeter = (_greeter_fp_cmd(enable)
+               if location == "Login screen" and _is_debian_gdm() else "")
     ins = f"auth\\tsufficient\\tpam_fprintd.so\\t{fp_opts}\\t{PAM_MARK}"
     return f'''set -u
 ETC={PAM_DIR}; VENDOR={VENDOR_PAM_DIR}; MARK="{PAM_MARK}"; ENABLE={en}
@@ -588,9 +699,18 @@ add_fp(){{ ensure_copy "$1"; [ -f "$ETC/$1" ] || return 0; strip_ours "$1"
 revert_vendor(){{ [ -f "$ETC/$1" ] && grep -q "$MARK" "$ETC/$1" && rm -f "$ETC/$1"; true; }}
 remove_fp(){{ [ -f "$ETC/$1" ] || return 0; grep -q "$MARK" "$ETC/$1" || return 0; strip_ours "$1"
   [ -f "$VENDOR/$1" ] && cmp -s "$ETC/$1" "$VENDOR/$1" && rm -f "$ETC/$1"; true; }}
+# A required/requisite fprintd line becomes pam_deny, never just disappears: in a
+# fingerprint-only stack (gdm-fingerprint, kde-fingerprint) what remains would
+# succeed without any credential.
 shadow_nofp(){{ [ -f "$VENDOR/$1" ] || return 0
-  {{ grep -vE '^[^#]*pam_fprintd\\.so' "$VENDOR/$1"; echo "$MARK"; }} > "$ETC/$1.tmp"
+  {{ awk '/^[^#]*pam_fprintd\\.so/ {{
+         if ($1 ~ /^-?auth$/ && ($2=="required" || $2=="requisite")) print "auth\\trequired\\tpam_deny.so"
+         next }} {{ print }}' "$VENDOR/$1"; echo "$MARK"; }} > "$ETC/$1.tmp"
   mv "$ETC/$1.tmp" "$ETC/$1"; chmod 644 "$ETC/$1"; }}
+# Overrides written before 2.2.8 dropped that line outright; rewrite them.
+for s in gdm-fingerprint kde-fingerprint; do
+  grep -qxF "$MARK" "$ETC/$s" 2>/dev/null && ! grep -q pam_deny "$ETC/$s" && shadow_nofp "$s"
+done
 # Self-heal: per-service files are the source of truth, so any leftover *global*
 # fprintd in common-auth (from an older global setup) must go, or "off" wouldn't
 # actually disable. Safe: only the fprintd line is removed; pam_unix (password) stays.
@@ -615,7 +735,8 @@ for svc in $TARGETS; do
   else
     if has_vendor_fp "$svc"; then shadow_nofp "$svc"; else remove_fp "$svc"; fi
   fi
-done'''
+done
+{greeter}'''
 
 
 # ============================================================================
@@ -1471,12 +1592,11 @@ true''')
             to = int(self.timeout_adj.get_value())
         except Exception:
             mt, to = 7, 30
-        cmd = pam_toggle_cmd(name, enable, mt, to)
         row.set_sensitive(False)
         row.set_subtitle("Applying…")
 
         def work():
-            rc, out, err = run_as_root(cmd)
+            rc, out, err = apply_auth_toggle(name, enable, mt, to)
             GLib.idle_add(self._after_auth_toggle, name, enable, rc, err)
 
         threading.Thread(target=work, daemon=True).start()

@@ -7,6 +7,15 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.2.8] - 2026-12-23
+
+**Two login security fixes — the .deb could let a fingerprint match skip the disabled-login and root checks, and the GUI's off switch could leave a stack needing no credential — plus working Login and Lock screen switches on Ubuntu GNOME.**
+
+### Fixed
+- **Security: the .deb no longer places fingerprint above the login pre-checks on Debian/Ubuntu.** Its postinst did not recognise the `@include common-auth` form and fell back to the top of the file, so in display-manager stacks a successful touch skipped `pam_nologin` and the `user != root` check. It also missed the `pam_fprintd` line that `/etc/pam.d/gdm-fingerprint` already ships, and added a second one there. The postinst now uses `install.sh`'s detection and insertion point. Installing this version also repairs earlier installs: the extra `gdm-fingerprint` line is removed, and misplaced lines in other services are moved, keeping their max-tries/timeout.
+- **Security: turning a fingerprint switch off can no longer leave a login stack that needs no credential.** On distros that ship a fingerprint-only service in `/usr/lib/pam.d` with `auth required pam_fprintd.so`, the GUI's off switch deleted that line, and the remaining stack could succeed without a fingerprint or password. The line is now replaced with `pam_deny`. Overrides written by earlier versions are repaired the next time any switch or "Apply PAM Settings" is used.
+- **The GUI's Login screen and Lock screen switches now work on Ubuntu/Debian GNOME.** Switching either one off did nothing, because both share `/etc/pam.d/gdm-fingerprint` and there is no vendor copy to override. They now use GNOME's own `enable-fingerprint-authentication` setting and are independent: Login screen sets it in `/etc/gdm3/greeter.dconf-defaults` for all users and applies from the next time the login screen starts; Lock screen sets it for the current user only and needs no password.
+
 ## [2.2.7] - 2026-12-23
 
 **Typed passwords log in immediately again on GNOME machines upgraded from older versions.**

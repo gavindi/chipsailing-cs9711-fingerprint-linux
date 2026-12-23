@@ -176,15 +176,48 @@ fi
 set +e
 ETC=/etc/pam.d; VENDOR=/usr/lib/pam.d; MARK="# cs9711-managed"
 INS="auth\tsufficient\tpam_fprintd.so\tmax-tries=7 timeout=30\t$MARK"
-has_vendor_fp(){ [ -f "$VENDOR/$1" ] && grep -qE '^[^#]*pam_fprintd\.so' "$VENDOR/$1"; }
+# Native = a distro-shipped fprintd line (ours carry MARK). Debian and Ubuntu keep
+# gdm-fingerprint in /etc/pam.d, so both dirs count. Mirrors install.sh.
+has_vendor_fp(){ _hvf "$1" 0; }
+_hvf(){ local s="$1" depth="$2" f t
+  [ "$depth" -ge 3 ] && return 1
+  for f in "$ETC/$s" "$VENDOR/$s"; do
+    [ -f "$f" ] || continue
+    grep -E '^[^#]*pam_fprintd\.so' "$f" 2>/dev/null | grep -qv "$MARK" && return 0
+    for t in $(awk '$1=="auth" && ($2=="include"||$2=="substack"){print $3}' "$f"); do
+      _hvf "$t" $((depth+1)) && return 0
+    done
+  done
+  return 1; }
 ensure_copy(){ [ -f "$ETC/$1" ] || { [ -f "$VENDOR/$1" ] && cp -a "$VENDOR/$1" "$ETC/$1"; }; }
-add_fp(){ ensure_copy "$1"; [ -f "$ETC/$1" ] || return 0; grep -q "$MARK" "$ETC/$1" && return 0
-  awk -v ins="$INS" '!d && $1=="auth" && /common-auth/ {print ins; d=1} {print} END{if(!d)exit 3}' "$ETC/$1" > "$ETC/$1.tmp" \
-    || awk -v ins="$INS" 'NR==1{print; print ins; next}{print}' "$ETC/$1" > "$ETC/$1.tmp"
+# 'sufficient' skips everything below it on a successful touch, so the line must
+# sit AFTER the required/requisite pre-checks (pam_nologin, user != root) and
+# right before the common stack's include. .debs up to 2.2.7 put it at the top
+# of the file, so a line we already manage is moved, keeping its options.
+add_fp(){ ensure_copy "$1"; [ -f "$ETC/$1" ] || return 0
+  local line; line=$(grep "pam_fprintd\.so.*$MARK" "$ETC/$1" | head -1)
+  awk -v ins="${line:-$INS}" -v m="$MARK" '
+    /pam_fprintd\.so/ && index($0, m) { next }
+    { lines[++n]=$0
+      if (!anchor && (($1=="@include" && $2 ~ /auth/) ||
+                      ($1=="auth" && ($2=="include" || $2=="substack")))) anchor=n
+      if ($1=="auth" && ($2=="required" || $2=="requisite")) lastreq=n }
+    END{ if (anchor) pos=anchor-1; else if (lastreq) pos=lastreq;
+         else pos=(lines[1] ~ /^#/) ? 1 : 0
+         for (i=1;i<=n;i++) { if (i==pos+1) print ins; print lines[i] }
+         if (pos>=n) print ins }' "$ETC/$1" > "$ETC/$1.tmp" \
+    || { rm -f "$ETC/$1.tmp"; return 0; }
   mv "$ETC/$1.tmp" "$ETC/$1"; chmod 644 "$ETC/$1"; }
 enable_loc(){ local native='' s; for s in "$@"; do has_vendor_fp "$s" && native=x; done
   [ -n "$native" ] && return 0
   for s in "$@"; do [ -f "$ETC/$s" ] || [ -f "$VENDOR/$s" ] || continue; add_fp "$s"; done; }
+# Repair lines left by .debs up to 2.2.7, separately from enable_loc: that skips
+# a whole location once one native service exists (e.g. GDM and LightDM both
+# installed). Drop our line where the file ships its own; otherwise move it.
+for s in sddm gdm-fingerprint lightdm lxdm kde-fingerprint kscreenlocker kscreenlocker_greet kde cinnamon-screensaver mate-screensaver xfce4-screensaver light-locker sudo sudo-i polkit-1 polkit-1-kde-1; do
+  grep -q "pam_fprintd\.so.*$MARK" "$ETC/$s" 2>/dev/null || continue
+  if has_vendor_fp "$s"; then sed -i "/pam_fprintd\.so.*$MARK/d" "$ETC/$s"; else add_fp "$s"; fi
+done
 # gdm-password is deliberately excluded: it carries the pam_gnome_keyring
 # auth capture, and a 'sufficient' fprintd line ahead of that short-circuits
 # the stack on a successful touch, so the keyring never gets the password and
