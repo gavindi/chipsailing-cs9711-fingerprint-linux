@@ -272,8 +272,9 @@ add_fp_plasmalogin
 # that short-circuits the stack on a successful touch, so the keyring never
 # gets the password and every saved credential looks lost — the GNOME twin of
 # the KWallet/pam_kwallet5 breakage this project hit on openSUSE. GNOME's own
-# fingerprint path is gdm-fingerprint, for both the login screen and the
-# unlock dialog, so nothing is lost by leaving gdm-password alone.
+# fingerprint path is gdm-fingerprint: for login and unlock up to GNOME 50, for
+# unlock only from GNOME 51. There, fingerprint login is opt-in through the
+# GUI's Login screen switch, because it delays typed passwords.
 # greetd-based logins (COSMIC's cosmic-greeter, tuigreet, regreet) name the
 # PAM service they authenticate users with in their own config, and it is NOT
 # always 'greetd': COSMIC 1.5.0 on Arch ships
@@ -313,9 +314,10 @@ fi
 enable_loc sudo sudo-i
 enable_loc polkit-1 polkit-1-kde-1
 # Older versions wrote our line into gdm-password, which blocks typed passwords
-# until the fingerprint timeout. GDM runs gdm-fingerprint in parallel instead.
+# until the fingerprint timeout, on the lock screen too. Remove it, but keep the
+# login-only pair the GUI's Login screen switch adds for GNOME 51+.
 if [ -f "$ETC/gdm-password" ] && { [ -f "$ETC/gdm-fingerprint" ] || [ -f "$VENDOR/gdm-fingerprint" ]; }; then
-  sed -i "/$MARK/d" "$ETC/gdm-password"
+  grep -q "$MARK login-only" "$ETC/gdm-password" || sed -i "/$MARK/d" "$ETC/gdm-password"
 fi
 # Per-service files are authoritative: drop any global fprintd from the common stack.
 for cf in common-auth common-auth-pc; do

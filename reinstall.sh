@@ -124,9 +124,10 @@ fi
 echo ""
 
 # Older versions wrote our line into gdm-password, which blocks typed passwords
-# until the fingerprint timeout. GDM runs gdm-fingerprint in parallel instead.
+# until the fingerprint timeout, on the lock screen too. Remove it, but keep the
+# login-only pair the GUI's Login screen switch adds for GNOME 51+.
 if [ -f "/etc/pam.d/gdm-password" ] && { [ -f "/etc/pam.d/gdm-fingerprint" ] || [ -f "/usr/lib/pam.d/gdm-fingerprint" ]; }; then
-  sudo sed -i '/# cs9711-managed/d' /etc/pam.d/gdm-password
+  grep -q '# cs9711-managed login-only' /etc/pam.d/gdm-password || sudo sed -i '/# cs9711-managed/d' /etc/pam.d/gdm-password
 fi
 
 # Restart and verify

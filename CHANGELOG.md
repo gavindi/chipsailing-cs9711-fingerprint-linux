@@ -7,6 +7,13 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.2.10] - 2026-12-23
+
+**Fingerprint login is back on GNOME 51 for Ubuntu and Debian, as an opt-in switch.**
+
+### Fixed
+- **Fingerprint login is available again on GNOME 51 (Ubuntu/Debian).** 2.2.7 removed the `pam_fprintd` line from `gdm-password` on the grounds that GDM runs `gdm-fingerprint` alongside it. That holds for the lock screen, and for login up to GNOME 50, but GNOME Shell 51 no longer offers fingerprint at login, so that line was the only thing providing it. On GNOME 51+ the GUI's **Login screen** switch now adds fingerprint to `gdm-password` for login only: unlocking skips it, so typed passwords on the lock screen are not delayed. At login the fingerprint is asked for first, and a typed password waits until that times out, now at most 5 seconds instead of 30. It is opt-in: turn the switch on to get fingerprint login back. The switch also showed "On" there when it had no effect.
+
 ## [2.2.9] - 2026-12-23
 
 **The app icon is no longer blank in the GNOME launcher.**

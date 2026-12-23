@@ -212,6 +212,12 @@ the GUI switches them through GNOME's own fingerprint setting instead. **Login
 screen** applies to all users, from the next time the login screen starts;
 **Lock screen** applies to the current user only.
 
+GNOME 51 and later no longer offer fingerprint on the login screen, only on the
+lock screen. There, the **Login screen** switch is off by default and adds
+fingerprint to `/etc/pam.d/gdm-password` for login only. The login screen then
+asks for the fingerprint first, so a typed password waits until that times out
+(at most 5 seconds). A fingerprint login does not unlock the GNOME keyring.
+
 **Omarchy Shell:** the installer and GUI's **Lock screen** switch configure
 `/etc/pam.d/omarchy-lock-fingerprint` when Omarchy Shell is installed or its
 password PAM service exists. This dedicated service uses `required pam_fprintd.so`

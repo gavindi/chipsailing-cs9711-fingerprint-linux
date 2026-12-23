@@ -222,16 +222,17 @@ done
 # auth capture, and a 'sufficient' fprintd line ahead of that short-circuits
 # the stack on a successful touch, so the keyring never gets the password and
 # every saved credential looks lost. GDM's own fingerprint path is
-# gdm-fingerprint, for both login and unlock, so nothing is lost by leaving
-# gdm-password alone.
+# gdm-fingerprint (unlock only from GNOME 51, where fingerprint login is opt-in
+# through the GUI's Login screen switch).
 enable_loc sddm gdm-fingerprint lightdm lxdm
 enable_loc kde-fingerprint kscreenlocker kscreenlocker_greet kde gdm-fingerprint cinnamon-screensaver mate-screensaver xfce4-screensaver light-locker
 enable_loc sudo sudo-i
 enable_loc polkit-1 polkit-1-kde-1
 # Older versions wrote our line into gdm-password, which blocks typed passwords
-# until the fingerprint timeout. GDM runs gdm-fingerprint in parallel instead.
+# until the fingerprint timeout, on the lock screen too. Remove it, but keep the
+# login-only pair the GUI's Login screen switch adds for GNOME 51+.
 if [ -f "$ETC/gdm-password" ] && { [ -f "$ETC/gdm-fingerprint" ] || [ -f "$VENDOR/gdm-fingerprint" ]; }; then
-  sed -i "/$MARK/d" "$ETC/gdm-password"
+  grep -q "$MARK login-only" "$ETC/gdm-password" || sed -i "/$MARK/d" "$ETC/gdm-password"
 fi
 for cf in common-auth common-auth-pc; do
   [ -f "$ETC/$cf" ] && grep -q pam_fprintd "$ETC/$cf" && sed -i '/pam_fprintd/d' "$ETC/$cf"

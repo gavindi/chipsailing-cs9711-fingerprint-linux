@@ -88,6 +88,9 @@ GDM_GENERATE_CONFIG = "/usr/share/gdm/generate-config"
 GNOME_LOGIN_SCHEMA = "org.gnome.login-screen"
 GNOME_FP_KEY = "enable-fingerprint-authentication"
 
+# Marks the pair of lines that _gdm_login_cmd() puts in gdm-password.
+GDM_LOGIN_MARK = f"{PAM_MARK} login-only"
+
 
 def _pam_path(name):
     """Resolve a PAM service name to its active file: /etc/pam.d wins, else vendor."""
@@ -391,7 +394,10 @@ def get_pam_settings():
     overrides; fall back to the distro common-auth files."""
     max_tries = 7
     timeout = 30
-    for pam_file in _managed_pam_files() + PAM_FILES:
+    # gdm-password carries its own capped timeout, so it is not representative.
+    managed = [p for p in _managed_pam_files()
+               if os.path.basename(p) != "gdm-password"]
+    for pam_file in managed + PAM_FILES:
         try:
             with open(pam_file) as f:
                 for line in f:
@@ -468,7 +474,7 @@ def get_pam_auth_locations():
             locations[name] = _has_fprintd_in_stack("omarchy-lock-fingerprint")
             continue
         if name == "Login screen" and _is_debian_gdm():
-            locations[name] = _gdm_fp_active(_greeter_fp_setting())
+            locations[name] = _gdm_login_active()
             continue
         if name == "Lock screen" and _is_debian_gnome_lock():
             locations[name] = _gdm_fp_active(_user_fp_setting())
@@ -501,6 +507,10 @@ def run_as_root(cmd_str):
 # own enable-fingerprint-authentication setting is true, and the two screens
 # read that setting from different places: the greeter from GDM's defaults, the
 # lock screen from the logged-in user's settings. So use the setting.
+#
+# GNOME 51 stopped offering fingerprint at login altogether (authServicesLegacy
+# connects to fprintd only when reauthenticating). There the login switch adds
+# pam_fprintd to gdm-password instead; see _gdm_login_cmd().
 
 def _is_debian_gdm():
     """GDM with Debian's greeter-defaults mechanism is the display manager."""
@@ -543,10 +553,62 @@ def _user_fp_setting():
     return rc != 0 or out != "false"
 
 
+_gnome_major = None
+
+
+def _login_needs_pam_line():
+    """GNOME Shell 51+ never starts gdm-fingerprint on the login screen."""
+    global _gnome_major
+    if _gnome_major is None:
+        m = re.search(r"(\d+)", run_cmd(["gnome-shell", "--version"])[1])
+        _gnome_major = int(m.group(1)) if m else 0
+    return _gnome_major >= 51
+
+
+def _gdm_password_fp():
+    """fprintd in gdm-password: '' (none), 'login' (ours) or 'both' (old line)."""
+    if not _has_fprintd_in_stack("gdm-password"):
+        return ""
+    return "login" if GDM_LOGIN_MARK in _read_pam_resolved("gdm-password") else "both"
+
+
+def _gdm_login_active():
+    if _login_needs_pam_line():
+        return bool(_gdm_password_fp())
+    return _gdm_fp_active(_greeter_fp_setting()) or bool(_gdm_password_fp())
+
+
 def _gdm_fp_active(setting):
-    # A leftover line in the password stack works whatever the setting says.
+    # An old unguarded line in the password stack works whatever the setting says.
     return ((setting and _has_fprintd_in_stack("gdm-fingerprint"))
-            or _has_fprintd_in_stack("gdm-password"))
+            or _gdm_password_fp() == "both")
+
+
+def _gdm_login_cmd(enable, max_tries, timeout):
+    """Root script: fingerprint in gdm-password for the login screen only.
+
+    PAM asks one module at a time, so a typed password waits for this one; the
+    timeout is capped to keep that short. The lock screen uses gdm-password as
+    well and has gdm-fingerprint running alongside, so the first line skips the
+    second when the user already has a GNOME session, i.e. when unlocking.
+    """
+    guard = ("auth\t[success=1 default=ignore]\tpam_exec.so quiet /bin/sh -c "
+             "[exec /usr/bin/pgrep -x -u \"$PAM_USER\" gnome-shell >/dev/null]"
+             f"\t{GDM_LOGIN_MARK}")
+    line = (f"auth\tsufficient\tpam_fprintd.so\tmax-tries={int(max_tries)} "
+            f"timeout={min(int(timeout), 5)}\t{GDM_LOGIN_MARK}")
+    return r'''
+F=@DIR@/gdm-password; T=$(mktemp) || exit 1
+awk -v on=@ON@ -v m='@MARK@' -v a='@GUARD@' -v b='@LINE@' '
+  index($0, m) { next }
+  on && !done && (($1=="@include" && $2 ~ /auth/) ||
+                  ($1=="auth" && ($2=="include" || $2=="substack"))) { print a; print b; done=1 }
+  { print }
+  END { exit (on && !done) }' "$F" > "$T" && cat "$T" > "$F"
+rc=$?; rm -f "$T"
+[ "$rc" -eq 0 ] || { echo "Could not update gdm-password" >&2; exit "$rc"; }
+'''.replace("@DIR@", PAM_DIR).replace("@ON@", str(int(bool(enable)))) \
+    .replace("@MARK@", PAM_MARK).replace("@GUARD@", guard).replace("@LINE@", line)
 
 
 def _greeter_fp_cmd(enable):
@@ -578,7 +640,7 @@ def apply_auth_toggle(location, enable, max_tries=7, timeout=30):
     cmd = pam_toggle_cmd(location, enable, max_tries, timeout)
     if location == "Lock screen" and _is_debian_gnome_lock():
         # Per-user setting, so no root — unless an old line has to go first.
-        if _has_fprintd_in_stack("gdm-password"):
+        if _gdm_password_fp() == "both":
             result = run_as_root(cmd)
             if result[0] != 0:
                 return result
@@ -653,8 +715,10 @@ def pam_toggle_cmd(location, enable, max_tries=7, timeout=30):
     fp_opts = f"max-tries={int(max_tries)} timeout={int(timeout)}"
     en = "1" if enable else "0"
     # INS keeps literal \t; awk -v converts them to tabs when writing the line.
-    greeter = (_greeter_fp_cmd(enable)
-               if location == "Login screen" and _is_debian_gdm() else "")
+    greeter = ""
+    if location == "Login screen" and _is_debian_gdm():
+        greeter = (_gdm_login_cmd(enable, max_tries, timeout)
+                   if _login_needs_pam_line() else _greeter_fp_cmd(enable))
     ins = f"auth\\tsufficient\\tpam_fprintd.so\\t{fp_opts}\\t{PAM_MARK}"
     return f'''set -u
 ETC={PAM_DIR}; VENDOR={VENDOR_PAM_DIR}; MARK="{PAM_MARK}"; ENABLE={en}
@@ -718,9 +782,10 @@ for cf in common-auth common-auth-pc; do
   [ -f "$ETC/$cf" ] && grep -q "pam_fprintd" "$ETC/$cf" && sed -i '/pam_fprintd/d' "$ETC/$cf"
 done
 # Older versions wrote our line into gdm-password, which blocks typed passwords
-# until the fingerprint timeout. GDM runs gdm-fingerprint in parallel instead.
+# until the fingerprint timeout, on the lock screen too. Remove it, but keep the
+# login-only pair the GUI's Login screen switch adds for GNOME 51+.
 if [ -f "$ETC/gdm-password" ] && {{ [ -f "$ETC/gdm-fingerprint" ] || [ -f "$VENDOR/gdm-fingerprint" ]; }}; then
-  sed -i "/$MARK/d" "$ETC/gdm-password"
+  grep -q "$MARK login-only" "$ETC/gdm-password" || sed -i "/$MARK/d" "$ETC/gdm-password"
 fi
 # Prefer a "native" fingerprint service (vendor file already ships fprintd, e.g.
 # kde-fingerprint / gdm-fingerprint). If one exists, that alone controls this
@@ -1519,6 +1584,7 @@ ETC={PAM_DIR}; MARK="{PAM_MARK}"
 for f in "$ETC"/*; do
   [ -f "$f" ] || continue
   grep -q "$MARK" "$f" || continue
+  [ "${{f##*/}}" = gdm-password ] && continue  # own timeout, see _gdm_login_cmd
   sed -i -E 's/(pam_fprintd\\.so)[^#]*/\\1 max-tries={max_tries} timeout={timeout} /' "$f"
 done
 for cf in common-auth common-auth-pc; do
