@@ -7,6 +7,13 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.2.9] - 2026-12-23
+
+**The app icon is no longer blank in the GNOME launcher.**
+
+### Fixed
+- **The app icon shows on GNOME again** (reported by @dishanagalawatta, upstream issue #15). `assets/cs9711-manager.svg` began with an XML declaration and a long comment, which put `<svg` at byte 380. GdkPixbuf, which GNOME Shell uses for launcher icons, detects SVG by content and only looks near the start of the file, so it took the icon for generic XML and refused to load it. `<svg` is now the first thing in the file; the artwork is unchanged.
+
 ## [2.2.8] - 2026-12-23
 
 **Two login security fixes — the .deb could let a fingerprint match skip the disabled-login and root checks, and the GUI's off switch could leave a stack needing no credential — plus working Login and Lock screen switches on Ubuntu GNOME.**
