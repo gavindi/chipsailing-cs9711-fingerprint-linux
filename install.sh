@@ -14,6 +14,11 @@
 
 set -eo pipefail
 
+# Never stop silently (issue #3): set -e plus pipefail can end the script on a
+# command whose own error output was discarded.
+trap 'FAILED_LINE=$LINENO' ERR
+trap 'rc=$?; [ "$rc" -eq 0 ] || echo "install.sh stopped before finishing (exit $rc${FAILED_LINE:+, line $FAILED_LINE}). Later steps were skipped." >&2' EXIT
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DRIVER_DIR="$SCRIPT_DIR/libfprint-CS9711"
 REPO_URL="https://github.com/archeYR/libfprint-CS9711.git"
@@ -422,7 +427,7 @@ if [ -d "$DRIVER_DIR/.git" ]; then
     cd "$DRIVER_DIR"
     echo "  Existing repo found — pulling latest..."
     git fetch origin
-    DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@refs/remotes/origin/@@')
+    DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@refs/remotes/origin/@@' || true)
     if [ -z "$DEFAULT_BRANCH" ]; then
         DEFAULT_BRANCH=$(git branch -r | grep 'origin/HEAD' | sed 's@.*-> origin/@@' || echo "cs9711-rebase")
     fi
@@ -557,6 +562,32 @@ if [ -e "$INSTALLED_DIR/libfprint-2.so.2" ]; then
 fi
 echo ""
 
+# ---- Step 5b: Install update guard (survives system upgrades) ----
+# Fixes the most-reported community complaint: "a system update overwrote
+# libfprint and broke fingerprint." A package-manager hook runs after every
+# transaction; if our patched driver is no longer the active one, it rebuilds.
+echo "[5b/8] Installing update guard (re-applies driver after system updates)..."
+# Do this as soon as the driver is installed and cached, before anything else
+# that can fail: users rely on the guard most, and an abort further down used to
+# leave a working driver with no protection from system updates (issue #3).
+# Guard + hooks live in helpers/ (shared with reinstall.sh). Since v2.1.0 the
+# guard also detects a driver stranded by an OpenCV major upgrade (issue #2)
+# and the pacman/dnf hooks fire on opencv transactions too.
+source "$SCRIPT_DIR/helpers/install-guard.sh"
+if install_update_guard_and_hooks "$PKG_FAMILY" "$LOG_FILE"; then
+    sudo rm -f /var/lib/cs9711-fingerprint/BROKEN 2>/dev/null || true
+    ok "Update guard installed at /usr/local/bin/cs9711-update-guard"
+    case "$PKG_FAMILY" in
+        apt)    ok "APT hook installed — driver survives 'apt upgrade'" ;;
+        dnf)    ok "dnf hook installed — fires on libfprint AND opencv updates" ;;
+        pacman) ok "pacman hook installed — fires on libfprint AND opencv updates" ;;
+        zypper) warn "openSUSE: no auto-hook wired — run ./reinstall.sh after a libfprint/OpenCV update" ;;
+    esac
+else
+    warn "Update guard not installed — run ./reinstall.sh after system updates"
+fi
+echo ""
+
 # ---- Step 6: Restart fprintd and verify ----
 echo "[6/8] Restarting fingerprint service..."
 sudo systemctl restart fprintd
@@ -619,26 +650,6 @@ echo ""
 # ---- Step 7: Configure PAM ----
 echo "[7/8] Configuring PAM for fingerprint auth..."
 configure_pam
-echo ""
-
-# ---- Step 7b: Install update guard (survives system upgrades) ----
-# Fixes the most-reported community complaint: "a system update overwrote
-# libfprint and broke fingerprint." A package-manager hook runs after every
-# transaction; if our patched driver is no longer the active one, it rebuilds.
-echo "[7b/8] Installing update guard (re-applies driver after system updates)..."
-# Guard + hooks live in helpers/ (shared with reinstall.sh). Since v2.1.0 the
-# guard also detects a driver stranded by an OpenCV major upgrade (issue #2)
-# and the pacman/dnf hooks fire on opencv transactions too.
-source "$SCRIPT_DIR/helpers/install-guard.sh"
-install_update_guard_and_hooks "$PKG_FAMILY" "$LOG_FILE"
-sudo rm -f /var/lib/cs9711-fingerprint/BROKEN 2>/dev/null || true
-ok "Update guard installed at /usr/local/bin/cs9711-update-guard"
-case "$PKG_FAMILY" in
-    apt)    ok "APT hook installed — driver survives 'apt upgrade'" ;;
-    dnf)    ok "dnf hook installed — fires on libfprint AND opencv updates" ;;
-    pacman) ok "pacman hook installed — fires on libfprint AND opencv updates" ;;
-    zypper) warn "openSUSE: no auto-hook wired — run ./reinstall.sh after a libfprint/OpenCV update" ;;
-esac
 echo ""
 
 # ---- Step 8: Install GUI Manager ----

@@ -10,6 +10,11 @@
 
 set -eo pipefail
 
+# Never stop silently (issue #3): set -e plus pipefail can end the script on a
+# command whose own error output was discarded.
+trap 'FAILED_LINE=$LINENO' ERR
+trap 'rc=$?; [ "$rc" -eq 0 ] || echo "reinstall.sh stopped before finishing (exit $rc${FAILED_LINE:+, line $FAILED_LINE}). Later steps were skipped." >&2' EXIT
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DRIVER_DIR="$SCRIPT_DIR/libfprint-CS9711"
 
@@ -121,6 +126,27 @@ if [ -e "$INSTALLED_DIR/libfprint-2.so.2" ]; then
     fi
     echo "  Restore cache refreshed"
 fi
+
+# Use SUDO_USER or PKEXEC_UID to find the real user when running via pkexec/sudo
+REAL_USER="${SUDO_USER:-${USER}}"
+if [ "$REAL_USER" = "root" ] && [ -n "${PKEXEC_UID:-}" ]; then
+    REAL_USER=$(getent passwd "$PKEXEC_UID" | cut -d: -f1)
+fi
+
+# Refresh the update guard + package-manager hooks — v2.1.0 taught them to
+# catch OpenCV upgrades, and an existing install only reruns install.sh rarely,
+# so the rebuild path is where users actually pick this up.
+# Do this as soon as the driver is installed and cached, before anything else
+# that can fail: users rely on the guard most, and an abort further down used to
+# leave a working driver with no protection from system updates (issue #3).
+REAL_HOME=$(getent passwd "$REAL_USER" | cut -d: -f6 || true)
+source "$SCRIPT_DIR/helpers/install-guard.sh"
+if install_update_guard_and_hooks "$(detect_pkg_family)" "${REAL_HOME:-$HOME}/.local/share/cs9711-manager/cs9711.log"; then
+    sudo rm -f /var/lib/cs9711-fingerprint/BROKEN 2>/dev/null || true
+    echo "  Update guard + package hooks refreshed"
+else
+    echo "  WARNING: update guard not refreshed — see the error above"
+fi
 echo ""
 
 # Older versions wrote our line into gdm-password, which blocks typed passwords
@@ -134,21 +160,6 @@ fi
 echo "[4/4] Restarting fprintd..."
 sudo systemctl restart fprintd
 sleep 2
-
-# Use SUDO_USER or PKEXEC_UID to find the real user when running via pkexec/sudo
-REAL_USER="${SUDO_USER:-${USER}}"
-if [ "$REAL_USER" = "root" ] && [ -n "${PKEXEC_UID:-}" ]; then
-    REAL_USER=$(getent passwd "$PKEXEC_UID" | cut -d: -f1)
-fi
-
-# Refresh the update guard + package-manager hooks — v2.1.0 taught them to
-# catch OpenCV upgrades, and an existing install only reruns install.sh rarely,
-# so the rebuild path is where users actually pick this up.
-REAL_HOME=$(getent passwd "$REAL_USER" | cut -d: -f6)
-source "$SCRIPT_DIR/helpers/install-guard.sh"
-install_update_guard_and_hooks "$(detect_pkg_family)" "${REAL_HOME:-$HOME}/.local/share/cs9711-manager/cs9711.log"
-sudo rm -f /var/lib/cs9711-fingerprint/BROKEN 2>/dev/null || true
-echo "  Update guard + package hooks refreshed"
 
 if fprintd-list "$REAL_USER" 2>&1 | grep -qi "CS9711\|9711\|chipsailing"; then
     echo ""

@@ -7,6 +7,18 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.2.11] - 2026-12-23
+
+**The update guard is installed even if a later install step fails, and the install scripts no longer stop silently.**
+
+### Changed
+- **The update guard is installed right after the driver, before anything else that can fail** (suggested by @popy2k14, upstream issue #3). 2.2.6 fixed the specific lookup that aborted `install.sh` / `reinstall.sh`, but the guard and package-manager hook still came near the end, so any other failure, such as `fprintd` not restarting, left a working driver without protection from system updates. A guard that cannot be installed is now a warning and no longer stops the remaining steps.
+
+### Fixed
+- **The version number is correct again.** The 2.2.10 tag still carried 2.2.9 in `VERSION`, the PKGBUILD and the RPM spec, so the GUI and any packages built from it report 2.2.9.
+- **`install.sh` and `reinstall.sh` no longer stop without saying so.** If either ends early, it now prints the exit code and, where known, the line, and that later steps were skipped.
+- **`install.sh` no longer aborts silently when updating an existing driver checkout whose `origin/HEAD` is not set.** Same `pipefail` trap as issue #3: the script ended before reaching its own fallback. Recent git versions set `origin/HEAD` on fetch and were not affected.
+
 ## [2.2.10] - 2026-12-23
 
 **Fingerprint login is back on GNOME 51 for Ubuntu and Debian, as an opt-in switch.**
