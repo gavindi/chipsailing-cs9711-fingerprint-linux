@@ -91,7 +91,7 @@ Then enroll your fingerprint:
 
 ```bash
 fprintd-enroll          # 15 touches required
-fprintd-verify          # test it
+fprintd-verify -f any   # test it
 ```
 
 ## Complete Setup (Driver + GUI)
@@ -108,7 +108,7 @@ chmod +x install.sh setup-gui.sh
 
 # Step 2: Enroll your fingerprint (15 touches)
 fprintd-enroll
-fprintd-verify
+fprintd-verify -f any
 
 # Step 3: Install GUI manager (adds desktop shortcut)
 ./setup-gui.sh
@@ -329,10 +329,12 @@ KWallet has the same problem in reverse: it is opened by a PAM module that captu
 fprintd-enroll                        # Enroll default finger (right index)
 fprintd-enroll -f left-index-finger   # Enroll specific finger
 fprintd-list $(whoami)                # List enrolled fingers
-fprintd-verify                        # Test fingerprint
+fprintd-verify -f any                 # Test against all enrolled fingers
 fprintd-delete $(whoami)              # Delete all enrolled fingerprints
 lsusb | grep 2541                     # Check if scanner is connected
 ```
+
+Without `-f any`, `fprintd-verify` checks only the first finger it lists. Login checks all enrolled fingers.
 
 ## Credits
 

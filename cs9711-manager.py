@@ -1120,6 +1120,7 @@ class CS9711Window(Adw.ApplicationWindow):
 
         # Track enrolled state
         self._has_enrolled_fingers = False
+        self._last_enrolled_finger = None
 
     def on_enroll_clicked(self, btn):
         """Handle enroll button — confirm re-enroll if fingers already exist."""
@@ -1155,6 +1156,7 @@ class CS9711Window(Adw.ApplicationWindow):
         self.enroll_btn.set_sensitive(False)
         self.cancel_enroll_btn.set_visible(True)
         self._enroll_cancel = False
+        self._last_enrolled_finger = finger_id
 
         def do_enroll():
             try:
@@ -1253,11 +1255,12 @@ class CS9711Window(Adw.ApplicationWindow):
             self.enroll_progress.set_text("All 15 touches done! Enrollment saved.")
             self.refresh_all()
             # Ask user if they want to verify
+            finger = FINGER_NAMES[self._last_enrolled_finger].lower()
             dialog = Adw.AlertDialog(
                 heading="Enrollment complete!",
                 body="All 15 touches recorded successfully.\n\n"
                      "Would you like to do a quick verification touch to confirm "
-                     "your fingerprint is working?",
+                     f"your {finger} is working?",
             )
             dialog.add_response("skip", "Skip")
             dialog.add_response("verify", "Verify Now")
@@ -1272,19 +1275,21 @@ class CS9711Window(Adw.ApplicationWindow):
     def _on_post_enroll_verify_response(self, dialog, response):
         log.info(f"Post-enroll verify dialog response: {response}")
         if response == "verify":
-            self.show_toast("Touch the scanner once to verify...")
-            self.enroll_progress.set_text("Verification — touch the scanner once...")
+            finger = FINGER_NAMES[self._last_enrolled_finger].lower()
+            self.show_toast(f"Touch the scanner once with your {finger}...")
+            self.enroll_progress.set_text(f"Verification — touch once with your {finger}...")
             self._auto_verify_after_enroll()
         else:
             self.show_toast("Enrollment saved — you're all set!")
             self.enroll_progress.set_text("Enrollment saved.")
 
     def _auto_verify_after_enroll(self):
-        """Auto-verify after enrollment to confirm the fingerprint works."""
+        """Auto-verify after enrollment to confirm the new fingerprint works."""
         self.verify_btn.set_sensitive(False)
+        finger_id = self._last_enrolled_finger
 
         def do_verify():
-            rc, out, err = run_cmd(["fprintd-verify"], timeout=30)
+            rc, out, err = run_cmd(["fprintd-verify", "-f", finger_id], timeout=30)
             combined = f"{out}\n{err}".lower()
             if "verify-match" in combined:
                 GLib.idle_add(self._post_enroll_verify_done, True)
@@ -1319,11 +1324,13 @@ class CS9711Window(Adw.ApplicationWindow):
         log.info("User clicked Test Verify")
         self.enroll_progress.set_visible(True)
         self.enroll_progress.set_fraction(0)
-        self.enroll_progress.set_text("Touch the scanner to verify...")
+        self.enroll_progress.set_text("Touch the scanner with any enrolled finger...")
         self.verify_btn.set_sensitive(False)
 
         def do_verify():
-            rc, out, err = run_cmd(["fprintd-verify"], timeout=30)
+            # "any" checks all enrolled fingers, as pam_fprintd does at login.
+            # Without -f, fprintd-verify checks only the first one it lists.
+            rc, out, err = run_cmd(["fprintd-verify", "-f", "any"], timeout=30)
             combined = f"{out}\n{err}".lower()
             if "verify-match" in combined:
                 GLib.idle_add(self._verify_done, "Fingerprint verified!", True)

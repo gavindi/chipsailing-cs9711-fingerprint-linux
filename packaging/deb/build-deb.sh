@@ -245,7 +245,7 @@ echo "  CS9711 fingerprint driver installed!"
 echo "============================================"
 echo ""
 echo "  Enroll:  fprintd-enroll        (15 touches)"
-echo "  Test:    fprintd-verify"
+echo "  Test:    fprintd-verify -f any"
 echo "  Check:   fprintd-list \$(whoami)"
 echo ""
 EOF

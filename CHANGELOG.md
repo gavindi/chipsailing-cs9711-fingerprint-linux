@@ -7,6 +7,15 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.2.12] - 2026-12-23
+
+**Test Verify checks every enrolled finger, not just one.**
+
+### Fixed
+- **Test Verify accepts any enrolled finger** (reported by @mqatgit, upstream issue #11). The GUI ran `fprintd-verify` without naming a finger, and that tool then checks only the first one it lists, so every other finger showed "No match". It now asks for any enrolled finger, the same request `pam_fprintd` makes at login.
+- **The check offered after enrolling tests the finger you just enrolled.** It had the same problem, and could report a failure for a finger that had enrolled correctly. The prompt now names the finger to touch.
+- The install messages and README suggest `fprintd-verify -f any` for the same reason.
+
 ## [2.2.11] - 2026-12-23
 
 **The update guard is installed even if a later install step fails, and the install scripts no longer stop silently.**
