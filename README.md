@@ -71,7 +71,7 @@ The installer auto-detects your distro and uses the right package manager.
 > `./uninstall.sh` fully restores your stock `libfprint`.
 
 ```bash
-git clone https://github.com/mmhfarooque/chipsailing-cs9711-fingerprint-linux.git
+git clone https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux.git
 cd chipsailing-cs9711-fingerprint-linux
 chmod +x install.sh setup-gui.sh
 ./install.sh
@@ -99,7 +99,7 @@ fprintd-verify -f any   # test it
 For the full experience — driver install, enrollment, and graphical manager:
 
 ```bash
-git clone https://github.com/mmhfarooque/chipsailing-cs9711-fingerprint-linux.git
+git clone https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux.git
 cd chipsailing-cs9711-fingerprint-linux
 chmod +x install.sh setup-gui.sh
 
@@ -121,7 +121,7 @@ After setup, you can manage everything from the GUI — enrollment, retry delay,
 
 ## Install via .deb Package (Ubuntu / Debian / Mint / Pop!_OS)
 
-Pre-built `.deb` packages are available in [Releases](https://github.com/mmhfarooque/chipsailing-cs9711-fingerprint-linux/releases), or build your own:
+Pre-built `.deb` packages are available in [Releases](https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux/releases), or build your own:
 
 ```bash
 # Install build dependencies first
@@ -255,7 +255,8 @@ Or search **"CS9711"** or **"Fingerprint Manager"** in your app launcher after s
 
 The GUI lets you:
 - See at a glance whether fingerprint is working — scanner, driver and enrolled fingers in one status card
-- Enroll/delete/verify fingerprints with visual progress
+- See all ten fingers at once, with enrolled ones highlighted, and click one to add or delete it
+- Test your fingerprints, with visual progress
 - Adjust retry delay (250ms–3000ms slider)
 - Set PAM max attempts and timeout
 - Turn fingerprint on or off independently for login, lock screen, `sudo` and polkit

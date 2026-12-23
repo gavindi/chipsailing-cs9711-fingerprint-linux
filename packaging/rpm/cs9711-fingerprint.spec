@@ -1,9 +1,9 @@
 Name:           cs9711-fingerprint
-Version:        2.2.13
+Version:        2.3.0
 Release:        1%{?dist}
 Summary:        Chipsailing CS9711 USB fingerprint scanner driver for Linux
 License:        LGPL-2.1-or-later AND MIT
-URL:            https://github.com/mmhfarooque/chipsailing-cs9711-fingerprint-linux
+URL:            https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux
 Source0:        %{name}-%{version}.tar.gz
 
 # meson installs the full libfprint tree (headers, pkgconfig, gir); we only
@@ -105,7 +105,7 @@ fi
 if ! is_ours; then
     echo "  WARNING: the system still resolves $(resolved) rather than the"
     echo "           packaged driver in $LIBDIR. Fingerprint will not work."
-    echo "           https://github.com/mmhfarooque/chipsailing-cs9711-fingerprint-linux/issues"
+    echo "           https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux/issues"
 fi
 
 systemctl restart fprintd 2>/dev/null || true
@@ -135,6 +135,10 @@ systemctl restart fprintd 2>/dev/null || true
 /usr/local/lib*/libfprint-2.so*
 
 %changelog
+* Wed Dec 23 2026 Gavin Graham <gavindi@gmail.com> - 2.3.0-1
+- Version sync with the project release; the 2.3.0 changes are in the GUI,
+  which this package does not contain
+
 * Wed Dec 23 2026 Gavin Graham <gavindi@gmail.com> - 2.2.13-1
 - README: update the KDE Wallet section for KDE Frameworks 6.29 and newer
 

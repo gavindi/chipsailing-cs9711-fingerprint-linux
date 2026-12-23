@@ -7,6 +7,25 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.3.0] - 2026-12-23
+
+**Choose fingers from a grid that shows which ones are enrolled, and delete them one at a time.**
+
+### Added
+- **Delete a single fingerprint.** Click an enrolled finger, then **Delete This Fingerprint**. The others are kept. Before, the GUI could only delete all of them.
+
+### Changed
+- **All ten fingers are shown as tiles, with enrolled ones highlighted in green.** Click a finger to add or delete it. This replaces the text list of enrolled fingers and the separate "Finger to enroll" dropdown. The design follows [fingwit](https://github.com/xapp-project/fingwit).
+- To redo an enrolled finger, delete it and add it again.
+- **The credit footer is gone from the main window.** The About window credits this version to Gavin Graham and the original app to Mahmud Farooque, and its website and issue links go to [gavindi/chipsailing-cs9711-fingerprint-linux](https://github.com/gavindi/chipsailing-cs9711-fingerprint-linux).
+- The README, install scripts and packages link to that repository too, for cloning, releases and issues.
+
+### Fixed
+- **Re-enrolling a finger no longer deletes all the others.** The GUI ran `fprintd-delete <user> <finger>` first, but that tool takes a list of usernames, so it deleted every fingerprint of the user.
+- **The window grows when a progress bar, notice or banner appears**, instead of showing a scroll bar.
+- The About window shows the app icon instead of a "missing icon" symbol.
+- Enrolling a fingerprint that is already saved now says so, and cancelling is reported as "Cancelled". Both used to show "Enrollment failed".
+
 ## [2.2.13] - 2026-12-23
 
 **The update guard installs on systems without `/usr/local/bin`, and the README's KDE Wallet advice is correct for KDE Frameworks 6.29 and newer.**
