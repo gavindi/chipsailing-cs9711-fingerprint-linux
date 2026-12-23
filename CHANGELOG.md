@@ -7,6 +7,16 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.2.13] - 2026-12-23
+
+**The update guard installs on systems without `/usr/local/bin`, and the README's KDE Wallet advice is correct for KDE Frameworks 6.29 and newer.**
+
+### Changed
+- **The KDE Wallet section of the README is up to date** (reported by @popy2k14, upstream issue #5). KDE Frameworks 6.29 removed the `pamOpen` call that autokdewallet relied on, so copies installed before 2026-11-09 no longer unlock the wallet there. @popy2k14's fix is now part of autokdewallet, and the README says who needs to reinstall, what the current version requires, and when to turn its service off. It also no longer says the wallet password is always secured by the TPM: that depends on the machine.
+
+### Fixed
+- **The update guard installs when `/usr/local/bin` does not exist** (reported by @pdapalma, upstream issue #14), as on a fresh Kubuntu 26.04. `install.sh` and `reinstall.sh` now create the folder. Before 2.2.11 the missing folder stopped `install.sh` at step 7b; 2.2.11 and 2.2.12 finished with a warning, but without the guard or its package-manager hook. If you saw that warning, run `./reinstall.sh` to add them.
+
 ## [2.2.12] - 2026-12-23
 
 **Test Verify checks every enrolled finger, not just one.**

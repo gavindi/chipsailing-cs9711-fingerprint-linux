@@ -1,5 +1,5 @@
 Name:           cs9711-fingerprint
-Version:        2.2.12
+Version:        2.2.13
 Release:        1%{?dist}
 Summary:        Chipsailing CS9711 USB fingerprint scanner driver for Linux
 License:        LGPL-2.1-or-later AND MIT
@@ -135,6 +135,9 @@ systemctl restart fprintd 2>/dev/null || true
 /usr/local/lib*/libfprint-2.so*
 
 %changelog
+* Wed Dec 23 2026 Gavin Graham <gavindi@gmail.com> - 2.2.13-1
+- README: update the KDE Wallet section for KDE Frameworks 6.29 and newer
+
 * Wed Dec 23 2026 Gavin Graham <gavindi@gmail.com> - 2.2.12-1
 - Post-install message suggests "fprintd-verify -f any", which checks all
   enrolled fingers. The other 2.2.12 fixes are in the GUI, which this package

@@ -278,7 +278,13 @@ python3 helpers/set-empty-keyring-password.py
 
 ## Optional: Auto-Unlock KDE Wallet
 
-KWallet has the same problem in reverse: it is opened by a PAM module that captures your login *password*, so a fingerprint login short-circuits past it and the wallet — and everything that depends on it, such as browser saved passwords — stays locked. [autokdewallet](https://github.com/Himalian/autokdewallet) by @Himalian solves this properly with a TPM-secured wallet password that unlocks automatically at login, fingerprint included. Recommended from a working Fedora 44 KDE setup by @popy2k14 in [#1](https://github.com/mmhfarooque/chipsailing-cs9711-fingerprint-linux/issues/1).
+KWallet has the same problem in reverse: it is opened by a PAM module that captures your login *password*, so a fingerprint login short-circuits past it and the wallet — and everything that depends on it, such as browser saved passwords — stays locked.
+
+[autokdewallet](https://github.com/Himalian/autokdewallet) by @Himalian unlocks the wallet at login, fingerprint included, using a wallet password encrypted with `systemd-creds` (backed by the TPM where available). It was recommended by @popy2k14 from a working Fedora 44 KDE setup in [#1](https://github.com/mmhfarooque/chipsailing-cs9711-fingerprint-linux/issues/1). Follow the install steps in its README.
+
+- **Needs:** KDE Frameworks 6.29 or newer, systemd 256 or newer, and a password-protected `kdewallet` using Blowfish (GPG wallets are not supported).
+- **Installed it before 2026-11-09?** KDE Frameworks 6.29 removed the `pamOpen` call that older versions used, so they no longer unlock the wallet. Reinstall from its current README; the file layout has changed too. @popy2k14 contributed the fix ([PR](https://github.com/Himalian/autokdewallet/pull/1), [#5](https://github.com/mmhfarooque/chipsailing-cs9711-fingerprint-linux/issues/5)).
+- **Switching to password login?** If PAM unlocks the wallet at password login, disable the autokdewallet service first. Otherwise both try to start the wallet daemon.
 
 ## File Structure
 
